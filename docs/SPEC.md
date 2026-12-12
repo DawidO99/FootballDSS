@@ -52,6 +52,10 @@ whole-club export/import.
 
 **WON'T**: player app, cloud/sync, video, Python/ML, web scraping, payments, network access.
 
+**Football scope (P20)**: 11-a-side football without return substitutions. A team may start with 7–10
+players (laws of the game). Youth formats (9-a-side and smaller, return substitutions) are not supported: the
+setup wizard offers Senior, U19, U17 and Other; U15, U13 and U11 stay in the data model.
+
 ## 4. Screens
 
 Window: left collapsible sidebar, top bar (team switcher, search Ctrl+K, days to next match, user,
@@ -308,11 +312,20 @@ Match report (P14):
 - Default thresholds: ratio > 1.5 red; 1.3–1.5 yellow; < 0.8 info "underloaded"; monotony > 2 yellow.
 - Not enough data → grey "not enough data". Never a fake green.
 - UI wording: "signal to talk to the player", never "injury risk".
+- Status day (P20): the status, the "as of" date and the dashboard counts are evaluated on the team's last
+  activity day on or before today: a training session with saved attendance or a finished match of the team.
+  Today counts only when the player's entries of today are complete (RPE entered, or absent). Without an
+  activity day in the history window: today with an RPE entry today, otherwise yesterday. The not-enough-data
+  conditions are evaluated on that day too. The daily EWMA ratio follows the weekly microcycle (with two
+  sessions and a match a week a regular player swings between about 0.76 and 1.18, below 0.8 on rest days);
+  on activity days it stays in range, and a missed session is still low at once. Charts keep the daily
+  series; the missing-RPE counter runs through today.
 
 ### 7.2 Lineup validator (MUST)
 Strategy pattern: each rule is a class `ILineupRule` returning issues with severity.
-- Errors: starting XI ≠ 11, no goalkeeper, injured or suspended player, duplicate player.
-- Warnings: red load status, out of nominal position, absent from last 3 sessions, cards at suspension threshold (threshold per competition, setting).
+- Errors: fewer than 7 players in the starting XI (the match cannot start), no goalkeeper, injured or suspended player (Availability), duplicate player.
+- Warnings: 7–10 players in the starting XI (short-handed start, P20), red load status, out of nominal position, absent from last 3 sessions, one yellow card before a suspension, suspension due for yellow cards (P20).
+- Yellow cards: one threshold T for every competition (setting, default 4, 2–15); "Suspensions for yellow cards" off stores 0 and no yellow-card rule runs (leagues that fine instead of suspending). Suspension due, PZPN Disciplinary Regulations art. 58 §1 generalised to T: the k-th crossing of a multiple of T suspends for the next 1 match of the same competition when k ≤ 2, for the next 2 when k ≥ 3. Counted over the finished matches of the competition and season before the match, by date, without the cards of a match in which the player was sent off; the match is in the suspension while fewer finished matches of the competition than its length lie after the crossing. A warning, because the app may not know every match; not shown for a player already suspended in Availability on the match date (that is the unavailable-player error).
 - Note (info, P19): a player of the XI without a primary position, for whom the position is not checked.
 
 ### 7.3 Lineup assistant (SHOULD)

@@ -6378,6 +6378,42 @@ bool liesInside(QQuickItem* inner, QQuickItem* outer);
 
 // P19 item 8: the load signal thresholds in Settings. Every label of the card fits at the minimum
 // window in every language; a decimal comma is stored and shown; the defaults come back.
+// P20: "Suspensions for yellow cards" stores 0 and disables the threshold field; on again brings
+// the threshold back.
+void exerciseMatchRulesCard(QQmlApplicationEngine& engine, const DashboardScreen& screen) {
+    screen.navigation->activate(QStringLiteral("settings"));
+    settle();
+    auto* settingsView = findQmlItem(screen.window->contentItem(), "SettingsView");
+    auto* toggle = settingsView == nullptr
+                       ? nullptr
+                       : findByObjectName(settingsView, QStringLiteral("yellowCardSuspensions"));
+    auto* field = settingsView == nullptr
+                      ? nullptr
+                      : findByObjectName(settingsView, QStringLiteral("yellowCardThresholdField"));
+    if (toggle == nullptr || field == nullptr || !toggle->isVisible() || !field->isVisible()) {
+        fail("the Match rules card has no switch for suspensions");
+        return;
+    }
+    auto* settings = engine.singletonInstance<AppSettings*>(QStringLiteral("FootballDSS"),
+                                                            QStringLiteral("AppSettings"));
+    const int before = settings->yellowCardThreshold();
+    if (before == 0 || !toggle->property("checked").toBool() || !field->isEnabled()) {
+        fail("suspensions for yellow cards are not on by default");
+        return;
+    }
+    clickItem(screen.window, toggle);
+    settle();
+    if (settings->yellowCardThreshold() != 0 || toggle->property("checked").toBool() ||
+        field->isEnabled() || field->property("value").toInt() != before) {
+        fail("switching suspensions off does not store 0 and disable the threshold field");
+    }
+    clickItem(screen.window, toggle);
+    settle();
+    if (settings->yellowCardThreshold() != before || !field->isEnabled()) {
+        fail("switching suspensions on does not bring the threshold back");
+    }
+}
+
 void exerciseLoadSignalsCard(QQmlApplicationEngine& engine, const DashboardScreen& screen) {
     auto* languages = engine.singletonInstance<LanguageManager*>(QStringLiteral("FootballDSS"),
                                                                  QStringLiteral("LanguageManager"));
@@ -6576,6 +6612,7 @@ void exerciseDashboardSettingsForEveryRole(QQmlApplicationEngine& engine,
     }
     if (logInAgain(engine, coach)) {
         exerciseTeamCard(engine, screen);
+        exerciseMatchRulesCard(engine, screen);
         exerciseLoadSignalsCard(engine, screen);
     }
 }

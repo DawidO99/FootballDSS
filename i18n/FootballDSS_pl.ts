@@ -4204,7 +4204,7 @@
     </message>
     <message>
         <source>Pre-match warns when a player is one yellow card away from a suspension in the competition of the match.</source>
-        <translation>Ekran „Przed meczem” ostrzega, gdy zawodnikowi brakuje jednej żółtej kartki do pauzy w rozgrywkach danego meczu.</translation>
+        <translation type="vanished">Ekran „Przed meczem” ostrzega, gdy zawodnikowi brakuje jednej żółtej kartki do pauzy w rozgrywkach danego meczu.</translation>
     </message>
     <message>
         <source>Modules</source>
@@ -4277,6 +4277,14 @@
     <message>
         <source>High ratio</source>
         <translation>Stosunek wysoki</translation>
+    </message>
+    <message>
+        <source>Suspensions for yellow cards</source>
+        <translation>Zawieszenia za żółte kartki</translation>
+    </message>
+    <message>
+        <source>Pre-match warns one yellow card before a suspension and when a player must sit one out, in the competition of the match.</source>
+        <translation>Ekran „Przed meczem” ostrzega, gdy zawodnikowi brakuje jednej żółtej kartki do pauzy i gdy musi pauzować, w rozgrywkach danego meczu.</translation>
     </message>
     <message>
         <source>Elevated ratio</source>
@@ -4520,31 +4528,31 @@
     </message>
     <message>
         <source>Seniors</source>
-        <translation>Seniorzy</translation>
+        <translation type="vanished">Seniorzy</translation>
     </message>
     <message>
         <source>U19</source>
-        <translation>U19</translation>
+        <translation type="vanished">U19</translation>
     </message>
     <message>
         <source>U17</source>
-        <translation>U17</translation>
+        <translation type="vanished">U17</translation>
     </message>
     <message>
         <source>U15</source>
-        <translation>U15</translation>
+        <translation type="vanished">U15</translation>
     </message>
     <message>
         <source>U13</source>
-        <translation>U13</translation>
+        <translation type="vanished">U13</translation>
     </message>
     <message>
         <source>U11</source>
-        <translation>U11</translation>
+        <translation type="vanished">U11</translation>
     </message>
     <message>
         <source>Other</source>
-        <translation>Inna</translation>
+        <translation type="vanished">Inna</translation>
     </message>
     <message>
         <source>Step %1 of %2</source>
@@ -6815,7 +6823,15 @@
     </message>
     <message>
         <source>Players in the starting XI: %1 of 11.</source>
-        <translation>Zawodnicy w pierwszej jedenastce: %1 z 11.</translation>
+        <translation type="vanished">Zawodnicy w pierwszej jedenastce: %1 z 11.</translation>
+    </message>
+    <message>
+        <source>Players in the starting XI: %1 of 11. At least 7 are needed to start.</source>
+        <translation>Zawodnicy w pierwszej jedenastce: %1 z 11. Do rozpoczęcia meczu potrzeba co najmniej 7.</translation>
+    </message>
+    <message>
+        <source>Players in the starting XI: %1 of 11. The team starts short-handed.</source>
+        <translation>Zawodnicy w pierwszej jedenastce: %1 z 11. Drużyna zaczyna w osłabieniu.</translation>
     </message>
     <message>
         <source>No goalkeeper: put a player in the GK slot.</source>
@@ -6844,6 +6860,10 @@
     <message>
         <source>%1 has yellow cards: %2. One more means a suspension.</source>
         <translation>%1 ma żółte kartki: %2. Kolejna oznacza pauzę.</translation>
+    </message>
+    <message>
+        <source>%1 must sit out this match for yellow card %2. Matches of the suspension: %3.</source>
+        <translation>%1 pauzuje w tym meczu za %2. żółtą kartkę. Mecze pauzy: %3.</translation>
     </message>
     <message>
         <source>%1 has no position given, so the position is not checked.</source>
@@ -7945,6 +7965,22 @@
     <message>
         <source>Demo data could not be loaded. The club starts empty.</source>
         <translation>Nie udało się wczytać danych demo. Klub startuje pusty.</translation>
+    </message>
+    <message>
+        <source>Seniors</source>
+        <translation>Seniorzy</translation>
+    </message>
+    <message>
+        <source>U19</source>
+        <translation>U19</translation>
+    </message>
+    <message>
+        <source>U17</source>
+        <translation>U17</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Inna</translation>
     </message>
 </context>
 <context>

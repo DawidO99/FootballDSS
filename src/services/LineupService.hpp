@@ -137,10 +137,16 @@ private:
     // sessions with saved attendance before `before` and not after today.
     [[nodiscard]] core::Result<std::set<core::PlayerId>>
     missedRecentSessions(core::TeamId team, core::Date before) const;
-    // Yellow cards per player in matches of the team and competition before the match, without
-    // matches in which the player got a red card (P12 decision 3).
-    [[nodiscard]] core::Result<std::map<core::PlayerId, int>>
-    yellowCards(const core::Match& match) const;
+    struct YellowCards {
+        // Per player in live and finished matches of the team and competition before the match,
+        // without matches in which the player got a red card (P12 decision 3).
+        std::map<core::PlayerId, int> counts;
+        // The same count per finished match of them, by date (P20); one entry per match, so a
+        // player who is not here has as many zeros.
+        std::map<core::PlayerId, std::vector<int>> byFinishedMatch;
+        int finishedMatches = 0;
+    };
+    [[nodiscard]] core::Result<YellowCards> yellowCards(const core::Match& match) const;
 
     data::DatabaseManager& m_db;
     data::LineupRepository& m_lineups;

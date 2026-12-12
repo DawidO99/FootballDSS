@@ -909,6 +909,48 @@ TEST_F(MatchDayServiceTest, FewerThanSevenPlayersEndTheMatch) {
     EXPECT_TRUE(m_service->recordGoal(kMatch, pid(9), std::nullopt).has_value());
 }
 
+// Laws of the game (P20): a team may start with 7–10 players; below 7 the match cannot start.
+TEST_F(MatchDayServiceTest, AShortHandedTeamStartsWithNine) {
+    logInAs(Role::Coach);
+    Lineup six = lineup();
+    for (std::size_t slot = 6; slot < six.pitchSlots.size(); ++slot) {
+        six.pitchSlots[slot].player.reset();
+    }
+    ASSERT_TRUE(m_lineups->saveForMatch(kMatch, six));
+    EXPECT_EQ(m_service->startCheck(kMatch, 4)->block, MatchDayStartCheck::Block::LineupErrors);
+    expectError(m_service->start(kMatch, kHalves, 4), ErrorCode::Conflict, "lineup_errors");
+
+    Lineup nine = lineup(); // players 10 and 11 not there: two empty slots
+    nine.pitchSlots[9].player.reset();
+    nine.pitchSlots[10].player.reset();
+    ASSERT_TRUE(m_lineups->saveForMatch(kMatch, nine));
+    const auto check = m_service->startCheck(kMatch, 4);
+    ASSERT_TRUE(check.has_value()) << check.error().detail;
+    EXPECT_EQ(check->block, MatchDayStartCheck::Block::None);
+    const auto started = m_service->start(kMatch, kHalves, 4);
+    ASSERT_TRUE(started.has_value()) << started.error().detail;
+    EXPECT_EQ(onPitchCount(read().situation), 9);
+    EXPECT_EQ(count("SELECT count(*) FROM appearance"), 9);
+
+    advance();
+    m_clock.advance(10min);
+    // Substitutions fill an occupied slot; two reds leave 7 and the match goes on.
+    ASSERT_TRUE(m_service->recordSubstitution(kMatch, pid(12), pid(9)));
+    ASSERT_TRUE(m_service->recordRed(kMatch, pid(1)));
+    ASSERT_TRUE(m_service->recordRed(kMatch, pid(2)));
+    EXPECT_EQ(onPitchCount(read().situation), 7);
+    EXPECT_TRUE(m_service->recordGoal(kMatch, pid(12), std::nullopt).has_value());
+    // One more red: 6, only the end.
+    ASSERT_TRUE(m_service->recordRed(kMatch, pid(4)));
+    expectError(m_service->recordGoal(kMatch, pid(12), std::nullopt), ErrorCode::Conflict,
+                "too_few_players");
+    m_clock.advance(5min);
+    ASSERT_TRUE(m_service->endMatch(kMatch).has_value());
+    expectMinutes(3, 0, 15);
+    expectMinutes(9, 0, 10);
+    expectMinutes(12, 10, 15);
+}
+
 TEST_F(MatchDayServiceTest, EndingEarlyInABreakEndsAtTheBreak) {
     // Codex: the first half ends at 44:30, a substitution in the break (at 45), red cards entered
     // late down to 6 players, then the end. The final minute is the break (45), so the substitute

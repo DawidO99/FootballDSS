@@ -57,23 +57,41 @@ TEST(LineupValidatorTest, AFullAvailableLineupHasNoIssues) {
     EXPECT_FALSE(hasErrors(f.validate()));
 }
 
+// Laws of the game (P20): at least 7 players to start; 7–10 start short-handed.
 TEST(LineupValidatorTest, StartingElevenCountsThePlayersInTheSlots) {
-    Fixture f;
-    f.lineup.pitchSlots[5].player.reset();
-    const auto issues = f.validate();
-    ASSERT_EQ(issues.size(), 1U);
-    EXPECT_EQ(issues[0].rule, LineupRule::StartingEleven);
-    EXPECT_EQ(issues[0].severity, LineupSeverity::Error);
-    EXPECT_EQ(issues[0].count, 10);
-    EXPECT_EQ(issues[0].player, std::nullopt);
-    EXPECT_TRUE(hasErrors(issues));
+    struct Case {
+        int players;
+        std::optional<LineupRule> rule;
+        LineupSeverity severity;
+    };
+    for (const Case c : {Case{6, LineupRule::StartingEleven, LineupSeverity::Error},
+                         Case{7, LineupRule::ShortHanded, LineupSeverity::Warning},
+                         Case{10, LineupRule::ShortHanded, LineupSeverity::Warning},
+                         Case{11, std::nullopt, LineupSeverity::Warning}}) {
+        Fixture f;
+        // Empty the outfield slots from the last one; the goalkeeper stays.
+        for (int slot = kLineupSlots - 1; slot >= c.players; --slot) {
+            f.lineup.pitchSlots[static_cast<std::size_t>(slot)].player.reset();
+        }
+        const auto issues = f.validate();
+        if (!c.rule) {
+            EXPECT_TRUE(issues.empty()) << c.players;
+            continue;
+        }
+        ASSERT_EQ(issues.size(), 1U) << c.players;
+        EXPECT_EQ(issues[0].rule, *c.rule) << c.players;
+        EXPECT_EQ(issues[0].severity, c.severity) << c.players;
+        EXPECT_EQ(issues[0].count, c.players);
+        EXPECT_EQ(issues[0].player, std::nullopt);
+        EXPECT_EQ(hasErrors(issues), c.severity == LineupSeverity::Error) << c.players;
+    }
 }
 
 TEST(LineupValidatorTest, AnEmptyGoalkeeperSlotIsAnError) {
     Fixture f;
     f.lineup.pitchSlots[0].player.reset();
     EXPECT_EQ(rulesOf(f.validate()),
-              (std::vector{LineupRule::StartingEleven, LineupRule::Goalkeeper}));
+              (std::vector{LineupRule::Goalkeeper, LineupRule::ShortHanded}));
 }
 
 TEST(LineupValidatorTest, NoGoalkeeperPositionAtAllIsAnError) {
@@ -242,6 +260,88 @@ TEST(LineupValidatorTest, YellowCardsWithAnotherThreshold) {
     EXPECT_TRUE(f.validate().empty());
 }
 
+// P20: PZPN Disciplinary Regulations art. 58 §1 with T = 4: the 4th and the 8th card suspend for
+// the next match, the 12th and every further 4th for the next two. Entries: the counted yellows of
+// each finished match of the competition before this one, by date.
+TEST(LineupValidatorTest, DueSuspensionWindows) {
+    struct Case {
+        const char* name;
+        std::vector<int> byMatch;
+        std::optional<DueSuspension> due;
+    };
+    const std::vector<Case> cases{
+        {"no cards", {0, 0, 0}, std::nullopt},
+        {"3 cards", {1, 1, 0, 1}, std::nullopt},
+        {"4th in the last match", {1, 1, 0, 1, 1}, DueSuspension{4, 1}},
+        {"4th, one match since", {1, 1, 1, 1, 0}, std::nullopt},
+        {"8th in the last match", {1, 1, 1, 1, 0, 1, 1, 1, 1}, DueSuspension{8, 1}},
+        {"8th, one match since", {1, 1, 1, 1, 0, 1, 1, 1, 1, 0}, std::nullopt},
+        {"12th in the last match",
+         {1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1},
+         DueSuspension{12, 2}},
+        {"12th, one match since",
+         {1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0},
+         DueSuspension{12, 2}},
+        {"12th, two matches since", {1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0}, std::nullopt},
+        {"16th in the last match", {4, 0, 4, 0, 4, 0, 1, 1, 1, 1}, DueSuspension{16, 2}},
+        // A match in which the player was sent off counts 0 (the service leaves its cards out).
+        {"sent-off match counts 0", {1, 1, 1, 0}, std::nullopt},
+        {"no finished match", {}, std::nullopt},
+    };
+    for (const Case& c : cases) {
+        EXPECT_EQ(dueSuspension(c.byMatch, 4), c.due) << c.name;
+    }
+    // Threshold 2: the 2nd card suspends for one match.
+    EXPECT_EQ(dueSuspension(std::vector{1, 0, 1}, 2), (DueSuspension{2, 1}));
+    // Off (0) or below the range: never.
+    EXPECT_EQ(dueSuspension(std::vector{1, 1, 1, 1}, 0), std::nullopt);
+    EXPECT_EQ(dueSuspension(std::vector{1, 1, 1, 1}, 1), std::nullopt);
+}
+
+TEST(LineupValidatorTest, SuspensionDueWarnsForTheXIAndTheBench) {
+    Fixture f;
+    f.context.yellowCardThreshold = 4;
+    f.facts(6).yellowCardsByMatch = {1, 1, 1, 1};
+    f.facts(6).yellowCards = 4; // not one away: only the suspension
+    f.addBench(21);
+    f.facts(21).yellowCardsByMatch = {4, 0, 4, 0, 4};
+    f.facts(21).yellowCards = 12;
+    const auto issues = f.validate();
+    ASSERT_EQ(issues.size(), 2U);
+    EXPECT_FALSE(hasErrors(issues));
+    EXPECT_EQ(issues[0].rule, LineupRule::SuspensionDue);
+    EXPECT_EQ(issues[0].severity, LineupSeverity::Warning);
+    EXPECT_EQ(issues[0].player, PlayerId{6});
+    EXPECT_EQ(issues[0].count, 4);
+    EXPECT_EQ(issues[0].matches, 1);
+    EXPECT_EQ(issues[1].player, PlayerId{21});
+    EXPECT_EQ(issues[1].benchIndex, 0);
+    EXPECT_EQ(issues[1].count, 12);
+    EXPECT_EQ(issues[1].matches, 2);
+
+    f.context.yellowCardThreshold = 0; // no suspensions in this league
+    EXPECT_TRUE(f.validate().empty());
+}
+
+// A suspension already entered in Availability is the error of the unavailable-player rule; the
+// same suspension is not reported twice. Another status (an injury) keeps the warning.
+TEST(LineupValidatorTest, SuspensionDueIsNotRepeatedForASuspendedPlayer) {
+    Fixture f;
+    f.context.yellowCardThreshold = 4;
+    f.facts(6).yellowCardsByMatch = {1, 1, 1, 1};
+    f.facts(6).yellowCards = 4;
+    f.facts(6).statusOnMatchDay = PlayerStatus::Suspended;
+    auto issues = f.validate();
+    ASSERT_EQ(issues.size(), 1U);
+    EXPECT_EQ(issues[0].rule, LineupRule::Unavailable);
+    EXPECT_EQ(issues[0].status, PlayerStatus::Suspended);
+    EXPECT_EQ(issues[0].player, PlayerId{6});
+
+    f.facts(6).statusOnMatchDay = PlayerStatus::Injured;
+    issues = f.validate();
+    EXPECT_EQ(rulesOf(issues), (std::vector{LineupRule::Unavailable, LineupRule::SuspensionDue}));
+}
+
 TEST(LineupValidatorTest, APlayerOutsideTheSquadIsCheckedOnlyForCountsAndDuplicates) {
     Fixture f;
     f.context.players.erase(PlayerId{5});
@@ -250,7 +350,7 @@ TEST(LineupValidatorTest, APlayerOutsideTheSquadIsCheckedOnlyForCountsAndDuplica
 
 TEST(LineupValidatorTest, ErrorsFirstThenWarningsInPlaceOrder) {
     Fixture f;
-    f.lineup.pitchSlots[0].player.reset();                  // StartingEleven, Goalkeeper
+    f.lineup.pitchSlots[0].player.reset();                  // Goalkeeper, ShortHanded
     f.facts(10).statusOnMatchDay = PlayerStatus::Suspended; // slot 9
     f.facts(3).statusOnMatchDay = PlayerStatus::Injured;    // slot 2
     f.facts(3).loadStatus = LoadStatus::High;               // warning, slot 2
@@ -258,12 +358,12 @@ TEST(LineupValidatorTest, ErrorsFirstThenWarningsInPlaceOrder) {
     f.addBench(21);
     f.facts(21).missedRecentSessions = true; // warning, bench 0
     const auto issues = f.validate();
-    EXPECT_EQ(rulesOf(issues), (std::vector{LineupRule::StartingEleven, LineupRule::Goalkeeper,
-                                            LineupRule::Unavailable, LineupRule::Unavailable,
-                                            LineupRule::YellowCards, LineupRule::HighLoad,
-                                            LineupRule::MissedSessions}));
-    EXPECT_EQ(issues[2].slot, 2);
-    EXPECT_EQ(issues[3].slot, 9);
+    EXPECT_EQ(rulesOf(issues),
+              (std::vector{LineupRule::Goalkeeper, LineupRule::Unavailable, LineupRule::Unavailable,
+                           LineupRule::ShortHanded, LineupRule::YellowCards, LineupRule::HighLoad,
+                           LineupRule::MissedSessions}));
+    EXPECT_EQ(issues[1].slot, 2);
+    EXPECT_EQ(issues[2].slot, 9);
 }
 
 TEST(LineupValidatorTest, RulesAreStrategies) {

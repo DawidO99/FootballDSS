@@ -75,9 +75,9 @@ core::Result<QFuture<TeamLoad>> LoadService::teamLoad(core::TeamId team) const {
     }
     const core::Date today = m_clock.today();
     const core::DateRange range = historyRange(today);
-    auto matchEntries = readMatchEntries(team, range);
-    if (!matchEntries) {
-        return std::unexpected(matchEntries.error());
+    auto history = readTeamHistory(team, range);
+    if (!history) {
+        return std::unexpected(history.error());
     }
 
     std::vector<PlayerInput> inputs;
@@ -87,20 +87,23 @@ core::Result<QFuture<TeamLoad>> LoadService::teamLoad(core::TeamId team) const {
         if (auto read = readSessionEntries(input.player.id, range, input.entries); !read) {
             return std::unexpected(read.error());
         }
-        if (auto found = matchEntries->find(input.player.id); found != matchEntries->end()) {
+        const EntriesByPlayer& matchEntries = history->matchEntries;
+        if (auto found = matchEntries.find(input.player.id); found != matchEntries.end()) {
             input.entries.insert(input.entries.end(), found->second.begin(), found->second.end());
         }
         inputs.push_back(std::move(input));
     }
 
     std::vector<QPromise<void>>* const gates = m_holding ? &m_held : nullptr;
-    return start(gates, [inputs = std::move(inputs), today, thresholds = m_thresholds]() mutable {
+    return start(gates, [inputs = std::move(inputs),
+                         activityDays = std::move(history->activityDays), today,
+                         thresholds = m_thresholds]() mutable {
         TeamLoad result{today, thresholds, {}};
         result.players.reserve(inputs.size());
         for (PlayerInput& input : inputs) {
-            result.players.push_back(
-                PlayerLoadRow{std::move(input.player),
-                              core::evaluateLoad(input.entries, today, thresholds).assessment});
+            result.players.push_back(PlayerLoadRow{
+                std::move(input.player),
+                core::evaluateLoad(input.entries, today, thresholds, activityDays).assessment});
         }
         return result;
     });
@@ -116,21 +119,23 @@ core::Result<QFuture<PlayerLoadDetail>> LoadService::playerLoad(core::PlayerId i
     }
     const core::Date today = m_clock.today();
     const core::DateRange range = historyRange(today);
-    auto matchEntries = readMatchEntries(player->teamId, range);
-    if (!matchEntries) {
-        return std::unexpected(matchEntries.error());
+    auto history = readTeamHistory(player->teamId, range);
+    if (!history) {
+        return std::unexpected(history.error());
     }
     PlayerInput input{std::move(*player), {}};
     if (auto read = readSessionEntries(id, range, input.entries); !read) {
         return std::unexpected(read.error());
     }
-    if (auto found = matchEntries->find(id); found != matchEntries->end()) {
+    const EntriesByPlayer& matchEntries = history->matchEntries;
+    if (auto found = matchEntries.find(id); found != matchEntries.end()) {
         input.entries.insert(input.entries.end(), found->second.begin(), found->second.end());
     }
 
     std::vector<QPromise<void>>* const gates = m_holding ? &m_held : nullptr;
-    return start(gates, [input = std::move(input), today, thresholds = m_thresholds]() mutable {
-        core::PlayerLoad load = core::evaluateLoad(input.entries, today, thresholds);
+    return start(gates, [input = std::move(input), activityDays = std::move(history->activityDays),
+                         today, thresholds = m_thresholds]() mutable {
+        core::PlayerLoad load = core::evaluateLoad(input.entries, today, thresholds, activityDays);
         return PlayerLoadDetail{std::move(input.player), today, thresholds, std::move(load)};
     });
 }
@@ -144,29 +149,43 @@ void LoadService::releaseResults() {
     }
 }
 
-core::Result<LoadService::EntriesByPlayer>
-LoadService::readMatchEntries(core::TeamId team, core::DateRange range) const {
+core::Result<LoadService::TeamHistory> LoadService::readTeamHistory(core::TeamId team,
+                                                                    core::DateRange range) const {
     auto matches = m_matches.list(team, range);
     if (!matches) {
         return std::unexpected(matches.error());
     }
-    EntriesByPlayer entries;
+    TeamHistory history;
     for (const core::Match& match : *matches) {
         // A planned match has no minutes yet, a live one not the final ones (P13).
         if (match.status != core::MatchStatus::Finished) {
             continue;
         }
+        history.activityDays.push_back(match.date);
         const auto appearances = m_matches.listAppearances(match.id);
         if (!appearances) {
             return std::unexpected(appearances.error());
         }
         for (const core::Appearance& appearance : *appearances) {
             if (const auto entry = core::matchLoadEntry(appearance, match.date)) {
-                entries[appearance.playerId].push_back(*entry);
+                history.matchEntries[appearance.playerId].push_back(*entry);
             }
         }
     }
-    return entries;
+    const auto sessions = m_training.list(team, range);
+    if (!sessions) {
+        return std::unexpected(sessions.error());
+    }
+    for (const core::TrainingSession& session : *sessions) {
+        const auto attendance = m_training.listAttendance(session.id);
+        if (!attendance) {
+            return std::unexpected(attendance.error());
+        }
+        if (!attendance->empty()) {
+            history.activityDays.push_back(session.date);
+        }
+    }
+    return history;
 }
 
 core::Status LoadService::readSessionEntries(core::PlayerId player, core::DateRange range,

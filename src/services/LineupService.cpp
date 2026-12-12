@@ -190,8 +190,13 @@ core::Result<MatchLineup> LineupService::matchLineup(core::MatchId matchId,
         facts.secondaryPositions = player.secondaryPositions;
         facts.statusOnMatchDay = core::playerStatusOn(entries, match->date);
         facts.missedRecentSessions = missed->contains(player.id);
-        const auto cards = yellows->find(player.id);
-        facts.yellowCards = cards == yellows->end() ? 0 : cards->second;
+        const auto cards = yellows->counts.find(player.id);
+        facts.yellowCards = cards == yellows->counts.end() ? 0 : cards->second;
+        const auto byMatch = yellows->byFinishedMatch.find(player.id);
+        facts.yellowCardsByMatch =
+            byMatch == yellows->byFinishedMatch.end()
+                ? std::vector<int>(static_cast<std::size_t>(yellows->finishedMatches), 0)
+                : byMatch->second;
         result.context.players.emplace(player.id, facts);
         squad.insert(player.id);
         result.candidates.push_back(LineupCandidate{std::move(player), std::move(facts)});
@@ -459,13 +464,14 @@ LineupService::missedRecentSessions(core::TeamId team, core::Date before) const 
     return missed;
 }
 
-core::Result<std::map<core::PlayerId, int>>
+core::Result<LineupService::YellowCards>
 LineupService::yellowCards(const core::Match& match) const {
+    // By date, then kick-off time.
     const auto matches = m_matches.list(match.teamId, {std::nullopt, match.date});
     if (!matches) {
         return std::unexpected(matches.error());
     }
-    std::map<core::PlayerId, int> cards;
+    YellowCards cards;
     for (const core::Match& other : *matches) {
         if (other.id == match.id || other.date >= match.date ||
             other.status == core::MatchStatus::Planned || other.competition != match.competition) {
@@ -487,11 +493,24 @@ LineupService::yellowCards(const core::Match& match) const {
                 sentOff.insert(*event.playerId);
             }
         }
+        const bool finished = other.status == core::MatchStatus::Finished;
+        if (finished) {
+            ++cards.finishedMatches;
+        }
         for (const auto& [player, count] : yellows) {
-            if (!sentOff.contains(player)) {
-                cards[player] += count;
+            if (sentOff.contains(player)) {
+                continue;
+            }
+            cards.counts[player] += count;
+            if (finished) {
+                std::vector<int>& byMatch = cards.byFinishedMatch[player];
+                byMatch.resize(static_cast<std::size_t>(cards.finishedMatches), 0);
+                byMatch.back() = count;
             }
         }
+    }
+    for (auto& [player, byMatch] : cards.byFinishedMatch) {
+        byMatch.resize(static_cast<std::size_t>(cards.finishedMatches), 0);
     }
     return cards;
 }

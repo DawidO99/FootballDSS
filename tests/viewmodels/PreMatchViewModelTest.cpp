@@ -208,7 +208,7 @@ TEST_F(PreMatchViewModelTest, SwapAndMoveToTheBench) {
     EXPECT_EQ(slotPlayer(*vm, 6), 0);
     EXPECT_EQ(vm->benchCount(), 1);
     EXPECT_EQ(vm->bench()->value(0, "playerId").toLongLong(), player(7));
-    EXPECT_EQ(ruleKeys(*vm), (QStringList{"startingEleven"}));
+    EXPECT_EQ(ruleKeys(*vm), (QStringList{"shortHanded"}));
 
     // A bench player dragged on a slot swaps with the one there.
     ASSERT_TRUE(vm->assignToSlot(5, player(7)));
@@ -425,23 +425,61 @@ TEST_F(PreMatchViewModelTest, NoPlannedMatchIsAnEmptyState) {
     EXPECT_TRUE(vm->loadError().isEmpty());
 }
 
-// P12 decision 3: one threshold, 2–15, default 4, kept in the settings.
-TEST_F(PreMatchViewModelTest, TheThresholdSettingIsClampedAndKept) {
+// P12 decision 3: one threshold, 2–15, default 4, kept in the settings. P20: 0 = no suspensions,
+// 1 and anything outside 2–15 refused.
+TEST_F(PreMatchViewModelTest, TheThresholdSettingIsCheckedAndKept) {
     {
         fdss::viewmodels::AppSettings settings;
-        settings.setYellowCardThreshold(4);
+        int errors = 0;
+        QObject::connect(&settings, &fdss::viewmodels::AppSettings::errorOccurred,
+                         [&errors](const QString&) { ++errors; });
+        EXPECT_TRUE(settings.setYellowCardThreshold(4));
         EXPECT_EQ(settings.yellowCardThreshold(), 4);
-        settings.setYellowCardThreshold(99);
-        EXPECT_EQ(settings.yellowCardThreshold(), settings.maxYellowCardThreshold());
-        settings.setYellowCardThreshold(1);
-        EXPECT_EQ(settings.yellowCardThreshold(), settings.minYellowCardThreshold());
+        for (const int refused : {1, -1, 16, 99}) {
+            EXPECT_FALSE(settings.setYellowCardThreshold(refused)) << refused;
+            EXPECT_EQ(settings.yellowCardThreshold(), 4) << refused;
+        }
+        EXPECT_EQ(errors, 4);
+        for (const int accepted : {2, 15, 0}) {
+            EXPECT_TRUE(settings.setYellowCardThreshold(accepted)) << accepted;
+            EXPECT_EQ(settings.yellowCardThreshold(), accepted);
+        }
+        EXPECT_FALSE(settings.yellowCardSuspensions());
         EXPECT_EQ(settings.minYellowCardThreshold(), 2);
         EXPECT_EQ(settings.maxYellowCardThreshold(), 15);
-        settings.setYellowCardThreshold(6);
+        EXPECT_TRUE(settings.setYellowCardThreshold(6));
     }
     fdss::viewmodels::AppSettings again;
     EXPECT_EQ(again.yellowCardThreshold(), 6);
     again.setYellowCardThreshold(kDefaultYellowCardThreshold);
+}
+
+// P20: the switch stores 0 and brings the last threshold back, also after a restart.
+TEST_F(PreMatchViewModelTest, SuspensionsForYellowCardsCanBeSwitchedOff) {
+    {
+        fdss::viewmodels::AppSettings settings;
+        ASSERT_TRUE(settings.setYellowCardThreshold(5));
+        SignalCount changed(&settings, &fdss::viewmodels::AppSettings::yellowCardThresholdChanged);
+        EXPECT_TRUE(settings.setYellowCardSuspensions(false));
+        EXPECT_EQ(changed.count(), 1);
+        EXPECT_EQ(settings.yellowCardThreshold(), 0);
+        EXPECT_FALSE(settings.yellowCardSuspensions());
+        EXPECT_EQ(settings.suspensionThreshold(), 5);
+    }
+    {
+        fdss::viewmodels::AppSettings off;
+        EXPECT_EQ(off.yellowCardThreshold(), 0);
+        EXPECT_EQ(off.suspensionThreshold(), 5);
+        EXPECT_TRUE(off.setYellowCardSuspensions(true));
+        EXPECT_EQ(off.yellowCardThreshold(), 5);
+        EXPECT_TRUE(off.yellowCardSuspensions());
+    }
+    // Off, the lineup gets no yellow-card warning.
+    const auto vm = open();
+    pickEleven(*vm, eleven());
+    vm->setYellowCardThreshold(0);
+    EXPECT_TRUE(ruleKeys(*vm).isEmpty());
+    fdss::viewmodels::AppSettings().setYellowCardThreshold(kDefaultYellowCardThreshold);
 }
 
 // --- Codex review of P12 ---
@@ -564,8 +602,9 @@ TEST_F(PreMatchViewModelTest, OnlyManageSettingsChangesTheThreshold) {
     QObject::connect(&settings, &fdss::viewmodels::AppSettings::errorOccurred,
                      [&errors](const QString&) { ++errors; });
     EXPECT_FALSE(settings.setYellowCardThreshold(before == 6 ? 7 : 6));
+    EXPECT_FALSE(settings.setYellowCardSuspensions(false));
     EXPECT_EQ(settings.yellowCardThreshold(), before);
-    EXPECT_EQ(errors, 1);
+    EXPECT_EQ(errors, 2);
 }
 
 TEST_F(PreMatchViewModelTest, AThresholdChangeUpdatesTheIssues) {

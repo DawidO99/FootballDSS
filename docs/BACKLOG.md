@@ -41,6 +41,16 @@
 - Match Day tactics: inserting a change of shape before a later stored one (refused today with
   `tactic_change_later`; it would need the draft based on the shape at its minute and the later changes
   rebased on it) (P13b decision 5)
+- Youth formats (P20): 9-a-side and smaller pitches (U13, U11; formations with fewer slots, a different
+  minimum on the pitch) and return substitutions (a player who went off comes back on). The thesis scope is
+  11-a-side without return substitutions, so the wizard offers Senior, U19, U17 and Other; U15, U13 and U11
+  stay in `TeamCategory`, the data model and the database
+- Bench limit per competition (P20): `kMaxBench` is one limit for every competition; leagues differ (e.g. 5
+  to 12 substitutes). Needs a setting per competition, like the yellow-card threshold
+- Match Day: a late arrival into an EMPTY slot (P20). A team that starts short-handed (7–10) cannot fill an
+  empty slot during the match: a `sub` event needs the player going off (`MatchEventProblem::MissingPlayer`).
+  Needs an event "comes on into an empty slot" in core (`applyEvent`, `occupancyAfter`, the minutes) and a
+  Match Day control for it (a bench player dropped on an empty slot)
 
 ## Open questions for coach testing
 - Coach hierarchy: can a second Coach deactivate the founder? Options: (a) single Coach role,

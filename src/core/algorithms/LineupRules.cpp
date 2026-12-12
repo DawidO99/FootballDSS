@@ -1,5 +1,7 @@
 #include "core/algorithms/LineupRules.hpp"
 
+#include "core/algorithms/MatchMinutes.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <optional>
@@ -51,7 +53,17 @@ const LineupPlayerFacts* factsOf(const LineupContext& context, PlayerId player) 
 void StartingElevenRule::check(const Lineup& lineup, const LineupContext& /*context*/,
                                std::vector<LineupIssue>& issues) const {
     const int count = startingCount(lineup);
-    if (count != kLineupSlots) {
+    if (count < kMinPlayersOnPitch) {
+        LineupIssue issue = issueOf(*this);
+        issue.count = count;
+        issues.push_back(issue);
+    }
+}
+
+void ShortHandedRule::check(const Lineup& lineup, const LineupContext& /*context*/,
+                            std::vector<LineupIssue>& issues) const {
+    const int count = startingCount(lineup);
+    if (count >= kMinPlayersOnPitch && count < kLineupSlots) {
         LineupIssue issue = issueOf(*this);
         issue.count = count;
         issues.push_back(issue);
@@ -149,6 +161,24 @@ void YellowCardsRule::check(const Lineup& lineup, const LineupContext& context,
         const LineupPlayerFacts* facts = factsOf(context, player);
         if (facts && facts->yellowCards % threshold == threshold - 1) {
             issue.count = facts->yellowCards;
+            issues.push_back(issue);
+        }
+    });
+}
+
+void SuspensionDueRule::check(const Lineup& lineup, const LineupContext& context,
+                              std::vector<LineupIssue>& issues) const {
+    forEachPlace(lineup, *this, Places::WithBench, [&](PlayerId player, LineupIssue issue) {
+        const LineupPlayerFacts* facts = factsOf(context, player);
+        // Suspended in Availability: UnavailablePlayerRule already reports the error, one message
+        // for one suspension.
+        if (!facts || facts->statusOnMatchDay == PlayerStatus::Suspended) {
+            return;
+        }
+        if (const auto due =
+                dueSuspension(facts->yellowCardsByMatch, context.yellowCardThreshold)) {
+            issue.count = due->card;
+            issue.matches = due->matches;
             issues.push_back(issue);
         }
     });

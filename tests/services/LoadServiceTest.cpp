@@ -239,6 +239,32 @@ TEST_F(LoadServiceTest, TheTeamTableUsesTheSameAssessmentAsThePlayer) {
     }
 }
 
+// P20: the status is taken on the team's last activity day: a session with saved attendance or a
+// finished match; a live or planned match, or a session without attendance, is none. The chart
+// keeps the daily series.
+TEST_F(LoadServiceTest, TheStatusIsAsOfTheLastActivityDayOfTheTeam) {
+    logInAs(Role::Coach);
+    addSession(daysAgo(6), 60, {present(kPlayer, 5), present(kOtherPlayer, 5)});
+    addMatch(daysAgo(4), {played(kPlayer, true, std::nullopt, 90, 7)}, MatchStatus::Finished);
+    addMatch(daysAgo(2), {played(kPlayer, true, std::nullopt, 90, 7)}, MatchStatus::Live);
+    addSession(daysAgo(1), 60, {}); // planned, attendance not saved
+    EXPECT_EQ(player(kPlayer).load.assessment.asOf, daysAgo(4));
+    EXPECT_EQ(player(kPlayer).load.days.back().date, daysAgo(1));
+    // The other player did not play the match: as of the team's day too.
+    EXPECT_EQ(player(kOtherPlayer).load.assessment.asOf, daysAgo(4));
+    for (const PlayerLoadRow& row : team().players) {
+        EXPECT_EQ(row.assessment.asOf, daysAgo(4));
+    }
+
+    // Today's session with attendance: the RPE of kPlayer is still to come, kOtherPlayer is absent.
+    AttendanceDraft absent;
+    absent.playerId = kOtherPlayer;
+    absent.status = AttendanceStatus::Absent;
+    addSession(kToday, 60, {present(kPlayer, std::nullopt), absent});
+    EXPECT_EQ(player(kPlayer).load.assessment.asOf, daysAgo(4));
+    EXPECT_EQ(player(kOtherPlayer).load.assessment.asOf, kToday);
+}
+
 // qml_smoke looks at the Load screen during a read: held results wait for the release.
 TEST_F(LoadServiceTest, HeldResultsWaitForTheRelease) {
     logInAs(Role::Coach);
