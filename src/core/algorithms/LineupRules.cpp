@@ -170,7 +170,9 @@ void SuspensionDueRule::check(const Lineup& lineup, const LineupContext& context
                               std::vector<LineupIssue>& issues) const {
     forEachPlace(lineup, *this, Places::WithBench, [&](PlayerId player, LineupIssue issue) {
         const LineupPlayerFacts* facts = factsOf(context, player);
-        if (!facts) {
+        // Suspended in Availability: UnavailablePlayerRule already reports the error, one message
+        // for one suspension.
+        if (!facts || facts->statusOnMatchDay == PlayerStatus::Suspended) {
             return;
         }
         if (const auto due =

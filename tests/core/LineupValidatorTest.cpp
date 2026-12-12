@@ -323,6 +323,25 @@ TEST(LineupValidatorTest, SuspensionDueWarnsForTheXIAndTheBench) {
     EXPECT_TRUE(f.validate().empty());
 }
 
+// A suspension already entered in Availability is the error of the unavailable-player rule; the
+// same suspension is not reported twice. Another status (an injury) keeps the warning.
+TEST(LineupValidatorTest, SuspensionDueIsNotRepeatedForASuspendedPlayer) {
+    Fixture f;
+    f.context.yellowCardThreshold = 4;
+    f.facts(6).yellowCardsByMatch = {1, 1, 1, 1};
+    f.facts(6).yellowCards = 4;
+    f.facts(6).statusOnMatchDay = PlayerStatus::Suspended;
+    auto issues = f.validate();
+    ASSERT_EQ(issues.size(), 1U);
+    EXPECT_EQ(issues[0].rule, LineupRule::Unavailable);
+    EXPECT_EQ(issues[0].status, PlayerStatus::Suspended);
+    EXPECT_EQ(issues[0].player, PlayerId{6});
+
+    f.facts(6).statusOnMatchDay = PlayerStatus::Injured;
+    issues = f.validate();
+    EXPECT_EQ(rulesOf(issues), (std::vector{LineupRule::Unavailable, LineupRule::SuspensionDue}));
+}
+
 TEST(LineupValidatorTest, APlayerOutsideTheSquadIsCheckedOnlyForCountsAndDuplicates) {
     Fixture f;
     f.context.players.erase(PlayerId{5});

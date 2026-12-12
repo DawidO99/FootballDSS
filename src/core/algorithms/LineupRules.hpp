@@ -124,7 +124,7 @@ public:
 
 // Warning: the player must sit out this match for yellow cards (P20, dueSuspension()). A warning,
 // not an error: the app may not know every match. A suspension entered in Availability is an error
-// of UnavailablePlayerRule.
+// of UnavailablePlayerRule, so a player suspended on the match day gets no SuspensionDue as well.
 class SuspensionDueRule final : public ILineupRule {
 public:
     [[nodiscard]] LineupRule rule() const noexcept override { return LineupRule::SuspensionDue; }
