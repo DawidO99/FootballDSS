@@ -78,8 +78,9 @@ protected:
         return id.value_or(PlayerId{});
     }
 
-    // A session with RPE for the given players.
-    void addSession(Date date, int duration, const std::vector<std::pair<PlayerId, int>>& rpe) {
+    // A session with the given players present, with an RPE or without one yet.
+    void addSession(Date date, int duration,
+                    const std::vector<std::pair<PlayerId, std::optional<int>>>& rpe) {
         TrainingSessionDraft draft;
         draft.date = date;
         draft.durationMin = duration;
@@ -103,7 +104,7 @@ protected:
         m_nowak = addPlayer("Adam", "Nowak", 9);
         m_zak = addPlayer("Piotr", "Żak", 4);
         for (int ago = 40; ago >= 2; ago -= 2) {
-            std::vector<std::pair<PlayerId, int>> rpe{{m_kowalski, 5}};
+            std::vector<std::pair<PlayerId, std::optional<int>>> rpe{{m_kowalski, 5}};
             if (ago <= 6) {
                 rpe.emplace_back(m_nowak, 6);
             }
@@ -158,7 +159,8 @@ TEST_F(LoadViewModelTest, BusyUntilTheResultIsIn) {
     ASSERT_TRUE(waitForResult(load));
     EXPECT_EQ(reloaded.count(), 1);
     EXPECT_EQ(load.playerCount(), 3);
-    EXPECT_EQ(load.asOfText(), QStringLiteral("As of 31/10/2026"));
+    // P20: the last session of the team, two days ago.
+    EXPECT_EQ(load.asOfText(), QStringLiteral("As of 30/10/2026"));
 }
 
 TEST_F(LoadViewModelTest, AResultOfAnOlderRequestIsDropped) {
@@ -443,16 +445,17 @@ TEST_F(LoadViewModelTest, ARowOfAnotherDayNamesItsDay) {
     const PlayerId second = addPlayer("Adam", "Nowak", 9);
     const PlayerId third = addPlayer("Piotr", "Żak", 4);
     addSession(daysAgo(3), 60, {{first, 5}, {second, 5}, {third, 5}});
-    // Today: RPE of two players; the third one has none yet, so he is as of yesterday.
-    addSession(kToday, 60, {{first, 6}, {second, 6}});
+    // Today: RPE of two players; the third one is present without one yet, so he is as of the
+    // team's last activity day before today (P20).
+    addSession(kToday, 60, {{first, 6}, {second, 6}, {third, std::nullopt}});
 
     LoadViewModel load;
     open(load);
     // The day of most rows.
     EXPECT_EQ(load.asOfText(), QStringLiteral("As of 01/11/2026"));
     const QVariantMap other = load.rowAt(load.rowOf(third.value));
-    EXPECT_EQ(other.value(QStringLiteral("asOfShort")), QStringLiteral("10/31"));
-    EXPECT_EQ(other.value(QStringLiteral("asOfText")), QStringLiteral("As of 31/10/2026"));
+    EXPECT_EQ(other.value(QStringLiteral("asOfShort")), QStringLiteral("10/29"));
+    EXPECT_EQ(other.value(QStringLiteral("asOfText")), QStringLiteral("As of 29/10/2026"));
     for (const PlayerId same : {first, second}) {
         const QVariantMap row = load.rowAt(load.rowOf(same.value));
         EXPECT_TRUE(row.value(QStringLiteral("asOfShort")).toString().isEmpty());
@@ -465,15 +468,15 @@ TEST_F(LoadViewModelTest, TheTableTakesTheDayOfMostRowsAndTheLaterOneOnATie) {
     const PlayerId second = addPlayer("Adam", "Nowak", 9);
     const PlayerId withoutData = addPlayer("Piotr", "Żak", 4);
     addSession(daysAgo(3), 60, {{first, 5}, {second, 5}});
-    addSession(kToday, 60, {{first, 6}});
+    addSession(kToday, 60, {{first, 6}, {second, std::nullopt}});
 
     LoadViewModel load;
     open(load);
-    // One as of today, one as of yesterday: the later day. A player without data does not count
-    // and says nothing.
+    // One as of today, one as of the session before (RPE of today still to come): the later day.
+    // A player without data does not count and says nothing.
     EXPECT_EQ(load.asOfText(), QStringLiteral("As of 01/11/2026"));
     EXPECT_EQ(load.rowAt(load.rowOf(second.value)).value(QStringLiteral("asOfShort")),
-              QStringLiteral("10/31"));
+              QStringLiteral("10/29"));
     EXPECT_TRUE(load.rowAt(load.rowOf(withoutData.value))
                     .value(QStringLiteral("asOfShort"))
                     .toString()

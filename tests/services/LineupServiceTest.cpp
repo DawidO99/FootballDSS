@@ -214,6 +214,10 @@ TEST_F(LineupServiceTest, YellowCardsOfThisCompetitionAndSeason) {
     const MatchLineup result = read();
     EXPECT_EQ(result.context.players.at(kOtherPlayer).yellowCards, 3);
     EXPECT_EQ(result.context.players.at(kPlayer).yellowCards, 1);
+    // P20: per finished Liga match of the season by date (5, 7, 9); player 1 was sent off in 9.
+    EXPECT_EQ(result.context.players.at(kOtherPlayer).yellowCardsByMatch,
+              (std::vector<int>{1, 1, 1}));
+    EXPECT_EQ(result.context.players.at(kPlayer).yellowCardsByMatch, (std::vector<int>{1, 0, 0}));
     EXPECT_EQ(result.context.yellowCardThreshold, 4);
     EXPECT_EQ(read(kNextMatch, 6).context.yellowCardThreshold, 6);
 
@@ -223,6 +227,39 @@ TEST_F(LineupServiceTest, YellowCardsOfThisCompetitionAndSeason) {
     EXPECT_TRUE(std::ranges::any_of(issues, [](const LineupIssue& issue) {
         return issue.rule == LineupRule::YellowCards && issue.player == kOtherPlayer;
     }));
+}
+
+// P20: the 2nd card at threshold 2 in the last finished match of the competition suspends for this
+// match; a match of another competition or a live one does not shorten the window, a finished one
+// of the competition does.
+TEST_F(LineupServiceTest, SuspensionDueCountsFinishedMatchesOfTheCompetition) {
+    logInAs(Role::Coach);
+    ASSERT_TRUE(sql("INSERT INTO match_event (match_id, minute, type, player_id) "
+                    "VALUES (5, 30, 'yellow', 2)"));
+    finishedMatch(7, "2026-10-24", "Liga", 2, "(7, 10, 'yellow', 2)");
+    finishedMatch(8, "2026-10-28", "Puchar", 2, nullptr); // cup
+    ASSERT_TRUE(sql("INSERT INTO match (id, team_id, opponent_id, date, venue, competition, "
+                    "goals_for, goals_against, status) "
+                    "VALUES (12, 1, 2, '2026-10-31', 'home', 'Liga', 0, 0, 'live')"));
+    const auto dueFor = [this](const MatchLineup& read) {
+        Lineup board = lineup();
+        std::vector<LineupIssue> due;
+        std::ranges::copy_if(
+            m_service->check(board, read.context), std::back_inserter(due),
+            [](const LineupIssue& issue) { return issue.rule == LineupRule::SuspensionDue; });
+        return due;
+    };
+    const MatchLineup before = read(kNextMatch, 2);
+    EXPECT_EQ(before.context.players.at(kOtherPlayer).yellowCardsByMatch, (std::vector<int>{1, 1}));
+    const auto due = dueFor(before);
+    ASSERT_EQ(due.size(), 1U);
+    EXPECT_EQ(due[0].player, kOtherPlayer);
+    EXPECT_EQ(due[0].count, 2);
+    EXPECT_EQ(due[0].matches, 1);
+    EXPECT_TRUE(dueFor(read(kNextMatch, 0)).empty()); // no suspensions in this league
+
+    ASSERT_TRUE(sql("UPDATE match SET status = 'finished' WHERE id = 12"));
+    EXPECT_TRUE(dueFor(read(kNextMatch, 2)).empty()); // sat out (or played) match 12
 }
 
 TEST_F(LineupServiceTest, CardsWithoutACompetitionCountWithoutACompetition) {

@@ -113,7 +113,8 @@ Item {
                 }
             }
 
-            // P12 decision 3: one threshold for every competition, kept on this computer.
+            // P12 decision 3: one threshold for every competition, kept on this computer. P20: some
+            // leagues fine yellow cards instead of suspending; off stores 0.
             Card {
                 objectName: "matchRulesCard"
                 Layout.fillWidth: true
@@ -122,12 +123,24 @@ Item {
                 visible: root.canManageSettings
                 title: qsTr("Match rules")
 
+                CheckBoxField {
+                    objectName: "yellowCardSuspensions"
+                    text: qsTr("Suspensions for yellow cards")
+                    checked: AppSettings.yellowCardSuspensions
+                    // A refused change shows the stored state again.
+                    onToggled: {
+                        if (!AppSettings.setYellowCardSuspensions(checked))
+                            checked = Qt.binding(() => AppSettings.yellowCardSuspensions);
+                    }
+                }
+
                 FormField {
                     id: yellowCardsFormField
 
                     Layout.fillWidth: true
+                    enabled: AppSettings.yellowCardSuspensions
                     label: qsTr("Yellow cards before a suspension")
-                    helpText: qsTr("Pre-match warns when a player is one yellow card away from a suspension in the competition of the match.")
+                    helpText: qsTr("Pre-match warns one yellow card before a suspension and when a player must sit one out, in the competition of the match.")
 
                     NumberField {
                         id: yellowCardThresholdField
@@ -135,7 +148,7 @@ Item {
                         objectName: "yellowCardThresholdField"
                         from: AppSettings.minYellowCardThreshold
                         to: AppSettings.maxYellowCardThreshold
-                        value: AppSettings.yellowCardThreshold
+                        value: AppSettings.suspensionThreshold
                         Accessible.name: yellowCardsFormField.label
                         // A refused change shows the stored value again.
                         onValueModified: value => {

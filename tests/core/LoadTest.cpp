@@ -2,8 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <optional>
 #include <vector>
 
@@ -317,6 +319,118 @@ TEST(LoadTest, TheDayEndsTodayOnlyWithAnRpeEntryToday) {
     EXPECT_EQ(load.assessment.asOf, onDay(2));
     EXPECT_EQ(load.days.back().date, onDay(2));
     EXPECT_EQ(load.assessment.missingRpeSessions, 1);
+}
+
+// P20: the status is taken on the team's last activity day (training with attendance or a finished
+// match). The team: training Tuesday and Thursday, a match on Saturday; kDay0 is a Monday.
+TEST(LoadTest, TheStatusDayIsTheLastActivityDayOfTheTeam) {
+    const std::vector<Date> week{onDay(1), onDay(3), onDay(5), onDay(8), onDay(10), onDay(12)};
+    struct Case {
+        const char* name;
+        std::vector<LoadEntry> entries;
+        std::vector<Date> activity;
+        int today;
+        int expected;
+    };
+    const std::vector<Case> cases{
+        {"rest day after the match", {match(5, 7, 90)}, week, 6, 5},
+        {"rest day two days after", {match(5, 7, 90)}, week, 7, 5},
+        {"training day, RPE still to come",
+         {match(5, 7, 90), session(8, std::nullopt, 60)},
+         week,
+         8,
+         5},
+        {"training day, RPE entered", {match(5, 7, 90), session(8, 5, 60)}, week, 8, 8},
+        {"training day, absent", {match(5, 7, 90)}, week, 8, 8},
+        {"training day, one of two RPEs entered",
+         {session(8, 5, 60), session(8, std::nullopt, 30)},
+         week,
+         8,
+         5},
+        {"attendance of today not saved yet",
+         {match(5, 7, 90)},
+         {onDay(1), onDay(3), onDay(5)},
+         8,
+         5},
+        {"no activity in the window: yesterday", {session(8, std::nullopt, 60)}, {}, 8, 7},
+        {"no activity in the window: today with RPE", {session(8, 5, 60)}, {}, 8, 8},
+        {"only later activity: the rule before P20", {session(0, 5, 60)}, {onDay(9)}, 3, 2},
+        {"first weeks: one activity day so far", {session(1, 5, 60)}, {onDay(1)}, 2, 1},
+    };
+    for (const Case& c : cases) {
+        EXPECT_EQ(loadStatusDay(c.entries, c.activity, onDay(c.today)), onDay(c.expected))
+            << c.name;
+        EXPECT_EQ(
+            evaluateLoad(c.entries, onDay(c.today), LoadThresholds{}, c.activity).assessment.asOf,
+            onDay(c.expected))
+            << c.name;
+    }
+}
+
+// A player of the team in the first week: the status day is before his first entry, so there is no
+// data yet; the chart still shows today's entry.
+TEST(LoadTest, AStatusDayBeforeTheFirstEntryHasNoData) {
+    const std::vector<LoadEntry> entries{session(8, 5, 60)};
+    const std::vector<Date> activity{onDay(5), onDay(8)};
+    const auto load = evaluateLoad(entries, onDay(9), LoadThresholds{}, activity);
+    EXPECT_EQ(load.assessment.asOf, onDay(8));
+    EXPECT_EQ(load.assessment.indicators.rpeDays, 1);
+
+    const auto before = evaluateLoad(std::vector{session(9, 5, 60)}, onDay(9), LoadThresholds{},
+                                     std::vector{onDay(5)});
+    EXPECT_EQ(before.assessment.asOf, onDay(5));
+    EXPECT_EQ(before.assessment.indicators.rpeDays, 0);
+    EXPECT_EQ(before.assessment.firstEntry, std::nullopt);
+    EXPECT_EQ(before.assessment.verdict.reasons, std::vector{LoadReason::NoRpe});
+    ASSERT_FALSE(before.days.empty());
+    EXPECT_EQ(before.days.back().date, onDay(9));
+}
+
+// The thesis case (P20): two sessions and a match a week, 540 AU each (RPE 6 × 90 min). The daily
+// ratio of a perfectly regular player swings between 0.76 (Monday) and 1.18 (Saturday), so on rest
+// days it read underloaded; on the team's activity days it stays 1.08–1.18. Missing a session is
+// still seen at once.
+TEST(LoadTest, ARegularWeekIsInRangeOnEveryDayAndAMissedSessionIsLow) {
+    constexpr int kWeeks = 12;
+    std::vector<LoadEntry> entries;
+    std::vector<Date> activity;
+    for (int week = 0; week < kWeeks; ++week) {
+        for (const int weekday : {1, 3}) {
+            entries.push_back(session(7 * week + weekday, 6, 90));
+            activity.push_back(onDay(7 * week + weekday));
+        }
+        entries.push_back(match(7 * week + 5, 6, 90));
+        activity.push_back(onDay(7 * week + 5));
+    }
+    const int lastWeek = 7 * (kWeeks - 1);
+    for (int today = lastWeek; today < lastWeek + 7; ++today) {
+        SCOPED_TRACE(today - lastWeek);
+        std::vector<LoadEntry> upToToday;
+        std::ranges::copy_if(entries, std::back_inserter(upToToday),
+                             [&](const LoadEntry& entry) { return entry.date <= onDay(today); });
+        const auto load = evaluateLoad(upToToday, onDay(today), LoadThresholds{}, activity);
+        EXPECT_EQ(load.assessment.verdict.status, LoadStatus::Normal);
+        // Before the RPE of today's session is entered: the last activity day before.
+        if (upToToday.back().date == onDay(today)) {
+            upToToday.back().rpe.reset();
+            const auto pending = evaluateLoad(upToToday, onDay(today), LoadThresholds{}, activity);
+            EXPECT_LT(pending.assessment.asOf, onDay(today));
+            EXPECT_EQ(pending.assessment.verdict.status, LoadStatus::Normal);
+        }
+    }
+    // The chart keeps the daily series, which dips below 0.8 on the Monday.
+    const auto week = evaluateLoad(entries, onDay(lastWeek + 6), LoadThresholds{}, activity);
+    EXPECT_EQ(week.days.back().date, onDay(lastWeek + 5)); // no RPE on Sunday: through Saturday
+    const auto monday = std::ranges::find(week.days, onDay(lastWeek), &LoadDay::date);
+    ASSERT_NE(monday, week.days.end());
+    EXPECT_LT(monday->ratio().value_or(1.0), 0.8);
+
+    // The player misses the Tuesday session of the next week: absent, so Tuesday counts.
+    const int tuesday = lastWeek + 7 + 1;
+    activity.push_back(onDay(tuesday));
+    const auto missed = evaluateLoad(entries, onDay(tuesday), LoadThresholds{}, activity);
+    EXPECT_EQ(missed.assessment.asOf, onDay(tuesday));
+    EXPECT_EQ(missed.assessment.verdict.status, LoadStatus::Underloaded);
 }
 
 TEST(LoadTest, FutureEntriesAreIgnored) {

@@ -47,6 +47,8 @@ struct PlayerLoadDetail {
 // connection lives there, and computes on the global thread pool (AGENTS section 5): a read failure
 // is the unexpected value, the computation itself cannot fail. Sessions of the last
 // kLoadHistoryDays days through today count (present rows), and finished matches of that time.
+// The status is taken on the team's last activity day of that time (P20, core::loadStatusDay()):
+// a session with saved attendance or a finished match of the team (for a player: his team).
 class LoadService {
 public:
     // Older entries would change the EWMA by less than 10^-11 (the chronic weight after a year).
@@ -78,8 +80,14 @@ public:
 private:
     using EntriesByPlayer = std::map<core::PlayerId, std::vector<core::LoadEntry>>;
 
-    [[nodiscard]] core::Result<EntriesByPlayer> readMatchEntries(core::TeamId team,
-                                                                 core::DateRange range) const;
+    struct TeamHistory {
+        EntriesByPlayer matchEntries;
+        // Days with a session with saved attendance or a finished match, in no order (P20).
+        std::vector<core::Date> activityDays;
+    };
+
+    [[nodiscard]] core::Result<TeamHistory> readTeamHistory(core::TeamId team,
+                                                            core::DateRange range) const;
     // Appends to `entries`.
     [[nodiscard]] core::Status readSessionEntries(core::PlayerId player, core::DateRange range,
                                                   std::vector<core::LoadEntry>& entries) const;

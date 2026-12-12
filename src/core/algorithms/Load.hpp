@@ -147,7 +147,7 @@ struct LoadVerdict {
 struct LoadAssessment {
     LoadVerdict verdict;
     LoadIndicators indicators;
-    // Today when the player has an RPE entry today, otherwise yesterday: the day is not over.
+    // The day of the status and the indicators: loadStatusDay().
     Date asOf{};
     std::optional<Date> firstEntry;
     int rpeDaysMissing = 0;           // until minRpeDays, at least 0
@@ -160,14 +160,28 @@ struct LoadAssessment {
 };
 
 struct PlayerLoad {
-    std::vector<LoadDay> days; // through assessment.asOf
+    // The daily series for the chart: through today when the player has an RPE entry today,
+    // otherwise yesterday, because the day is not over (P11 decision 4). It may end after or
+    // before assessment.asOf.
+    std::vector<LoadDay> days;
     LoadAssessment assessment;
 
     friend bool operator==(const PlayerLoad&, const PlayerLoad&) = default;
 };
 
-// `entries` belong to one player, in any order; those after today are ignored.
+// The day the status is evaluated as of (P20): the team's last activity day on or before today, so
+// rest days of a regular week do not read as underloaded. Today counts only when the player's
+// entries of today are complete: each has an RPE, or there is none (absent). Without such a day in
+// `activityDays` (sessions with saved attendance and finished matches of the team, any order):
+// today when the player has an RPE entry today, otherwise yesterday (P11 decision 4).
+[[nodiscard]] Date loadStatusDay(std::span<const LoadEntry> entries,
+                                 std::span<const Date> activityDays, Date today);
+
+// `entries` belong to one player, in any order; those after today are ignored. The status, the
+// indicators and the not-enough-data conditions are taken at loadStatusDay(); the missing RPE
+// counts run through today.
 [[nodiscard]] PlayerLoad evaluateLoad(std::span<const LoadEntry> entries, Date today,
-                                      const LoadThresholds& thresholds);
+                                      const LoadThresholds& thresholds,
+                                      std::span<const Date> activityDays = {});
 
 } // namespace fdss::core

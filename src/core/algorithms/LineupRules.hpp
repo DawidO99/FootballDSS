@@ -7,12 +7,24 @@
 
 namespace fdss::core {
 
-// Error: fewer than 11 players in the slots.
+// Error: fewer than kMinPlayersOnPitch (7) players in the slots: the match cannot start (laws of
+// the game, packet P20).
 class StartingElevenRule final : public ILineupRule {
 public:
     [[nodiscard]] LineupRule rule() const noexcept override { return LineupRule::StartingEleven; }
     [[nodiscard]] LineupSeverity severity() const noexcept override {
         return LineupSeverity::Error;
+    }
+    void check(const Lineup& lineup, const LineupContext& context,
+               std::vector<LineupIssue>& issues) const override;
+};
+
+// Warning: kMinPlayersOnPitch to 10 players in the slots: the team may start short-handed (P20).
+class ShortHandedRule final : public ILineupRule {
+public:
+    [[nodiscard]] LineupRule rule() const noexcept override { return LineupRule::ShortHanded; }
+    [[nodiscard]] LineupSeverity severity() const noexcept override {
+        return LineupSeverity::Warning;
     }
     void check(const Lineup& lineup, const LineupContext& context,
                std::vector<LineupIssue>& issues) const override;
@@ -103,6 +115,19 @@ public:
 class YellowCardsRule final : public ILineupRule {
 public:
     [[nodiscard]] LineupRule rule() const noexcept override { return LineupRule::YellowCards; }
+    [[nodiscard]] LineupSeverity severity() const noexcept override {
+        return LineupSeverity::Warning;
+    }
+    void check(const Lineup& lineup, const LineupContext& context,
+               std::vector<LineupIssue>& issues) const override;
+};
+
+// Warning: the player must sit out this match for yellow cards (P20, dueSuspension()). A warning,
+// not an error: the app may not know every match. A suspension entered in Availability is an error
+// of UnavailablePlayerRule.
+class SuspensionDueRule final : public ILineupRule {
+public:
+    [[nodiscard]] LineupRule rule() const noexcept override { return LineupRule::SuspensionDue; }
     [[nodiscard]] LineupSeverity severity() const noexcept override {
         return LineupSeverity::Warning;
     }

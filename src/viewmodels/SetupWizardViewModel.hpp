@@ -26,6 +26,10 @@ class SetupWizardViewModel : public QObject {
     Q_PROPERTY(QString teamName READ teamName WRITE setTeamName NOTIFY fieldsChanged FINAL)
     // The database text of a core TeamCategory. With loadDemoData: "senior", read-only.
     Q_PROPERTY(QString category READ category WRITE setCategory NOTIFY fieldsChanged FINAL)
+    // The categories offered: [{ value, text }] (P20: 11-a-side football without return
+    // substitutions, so Senior, U19, U17 and Other; U15, U13 and U11 stay in core::TeamCategory).
+    Q_PROPERTY(
+        QVariantList categoryOptions READ categoryOptions NOTIFY categoryOptionsChanged FINAL)
     // With loadDemoData: the season of today, read-only.
     Q_PROPERTY(QString season READ season WRITE setSeason NOTIFY fieldsChanged FINAL)
     Q_PROPERTY(QString coachName READ coachName WRITE setCoachName NOTIFY fieldsChanged FINAL)
@@ -55,6 +59,7 @@ public:
     void setTeamName(const QString& value);
     [[nodiscard]] QString category() const;
     void setCategory(const QString& value);
+    [[nodiscard]] QVariantList categoryOptions() const;
     [[nodiscard]] QString season() const;
     void setSeason(const QString& value);
     [[nodiscard]] QString coachName() const;
@@ -91,6 +96,7 @@ signals:
     void fieldsChanged();
     void errorsChanged();
     void demoStaffChanged();
+    void categoryOptionsChanged();
     // The Coach is logged in; the view calls AppState.refresh().
     void completed();
     // A translated text for the user; the view shows it in a toast.

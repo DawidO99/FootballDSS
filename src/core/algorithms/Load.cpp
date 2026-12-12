@@ -236,16 +236,47 @@ LoadVerdict classifyLoad(const LoadIndicators& indicators, const LoadThresholds&
     return verdict;
 }
 
+Date loadStatusDay(std::span<const LoadEntry> entries, std::span<const Date> activityDays,
+                   Date today) {
+    const auto isToday = [today](const LoadEntry& entry) { return entry.date == today; };
+    // Complete: every entry of today has an RPE; none (absent) is complete too.
+    const bool completeToday = std::ranges::all_of(
+        entries, [&](const LoadEntry& entry) { return !isToday(entry) || entry.rpe.has_value(); });
+    std::optional<Date> latest;
+    for (const Date day : activityDays) {
+        if (day > today || (day == today && !completeToday)) {
+            continue;
+        }
+        if (!latest || day > *latest) {
+            latest = day;
+        }
+    }
+    if (latest) {
+        return *latest;
+    }
+    const bool rpeToday = std::ranges::any_of(
+        entries, [&](const LoadEntry& entry) { return isToday(entry) && entry.rpe.has_value(); });
+    return rpeToday ? today : addDays(today, -1);
+}
+
 PlayerLoad evaluateLoad(std::span<const LoadEntry> entries, Date today,
-                        const LoadThresholds& thresholds) {
+                        const LoadThresholds& thresholds, std::span<const Date> activityDays) {
     PlayerLoad result;
     LoadAssessment& assessment = result.assessment;
     LoadIndicators& indicators = assessment.indicators;
 
+    // The chart: through today with an RPE entry today, otherwise yesterday (P11 decision 4).
     const bool rpeToday = std::ranges::any_of(
         entries, [today](const LoadEntry& entry) { return entry.rpe && entry.date == today; });
-    assessment.asOf = rpeToday ? today : addDays(today, -1);
-    result.days = loadSeries(entries, assessment.asOf, thresholds);
+    const Date seriesEnd = rpeToday ? today : addDays(today, -1);
+    // The status: the team's last activity day (P20).
+    assessment.asOf = loadStatusDay(entries, activityDays, today);
+    result.days = loadSeries(entries, std::max(seriesEnd, assessment.asOf), thresholds);
+    const auto through = [&result](Date last) {
+        return std::ranges::find_if(result.days,
+                                    [last](const LoadDay& day) { return day.date > last; });
+    };
+    const std::span<const LoadDay> series(result.days.begin(), through(assessment.asOf));
 
     const Date missingFrom = addDays(today, -(thresholds.chronicDays - 1));
     std::vector<Date> rpeDates;
@@ -264,8 +295,7 @@ PlayerLoad evaluateLoad(std::span<const LoadEntry> entries, Date today,
     indicators.rpeDays = static_cast<int>(rpeDates.size());
     assessment.rpeDaysMissing = std::max(0, thresholds.minRpeDays - indicators.rpeDays);
 
-    if (!result.days.empty()) {
-        const std::vector<LoadDay>& series = result.days;
+    if (!series.empty()) {
         assessment.firstEntry = series.front().date;
         assessment.baselineFrom = addDays(series.front().date, thresholds.baselineDays);
         indicators.daysSinceFirstEntry = static_cast<int>(series.size()) - 1;
@@ -275,9 +305,7 @@ PlayerLoad evaluateLoad(std::span<const LoadEntry> entries, Date today,
 
         const auto window = std::min(series.size(), static_cast<std::size_t>(thresholds.acuteDays));
         std::vector<int> week;
-        std::ranges::transform(
-            std::ranges::subrange(series.end() - static_cast<std::ptrdiff_t>(window), series.end()),
-            std::back_inserter(week), &LoadDay::total);
+        std::ranges::transform(series.last(window), std::back_inserter(week), &LoadDay::total);
         indicators.weekLoad = std::accumulate(week.begin(), week.end(), 0);
         if (series.size() >= static_cast<std::size_t>(thresholds.acuteDays)) {
             indicators.monotony = loadMonotony(week);
@@ -288,6 +316,7 @@ PlayerLoad evaluateLoad(std::span<const LoadEntry> entries, Date today,
         indicators.breakDays = longestBreak(series, thresholds);
     }
     assessment.verdict = classifyLoad(indicators, thresholds);
+    result.days.erase(through(seriesEnd), result.days.end());
     return result;
 }
 

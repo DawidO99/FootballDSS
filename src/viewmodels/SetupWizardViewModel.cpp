@@ -152,6 +152,16 @@ void SetupWizardViewModel::setLoadDemoData(bool value) {
     }
 }
 
+QVariantList SetupWizardViewModel::categoryOptions() const {
+    const auto option = [](core::TeamCategory category, const QString& text) {
+        return QVariantMap{{QStringLiteral("value"), QString::fromUtf8(core::toDbText(category))},
+                           {QStringLiteral("text"), text}};
+    };
+    return {option(core::TeamCategory::Senior, tr("Seniors")),
+            option(core::TeamCategory::U19, tr("U19")), option(core::TeamCategory::U17, tr("U17")),
+            option(core::TeamCategory::Other, tr("Other"))};
+}
+
 QVariantList SetupWizardViewModel::demoStaff() const {
     QVariantList result;
     for (const core::demo::DemoStaff& member : core::demo::kDemoStaff) {
@@ -241,6 +251,7 @@ void SetupWizardViewModel::loadDemo() {
 bool SetupWizardViewModel::eventFilter(QObject* watched, QEvent* event) {
     if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
         emit demoStaffChanged();
+        emit categoryOptionsChanged();
     }
     // The errors are texts made by the check, so the check makes them anew in the new language.
     if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange &&

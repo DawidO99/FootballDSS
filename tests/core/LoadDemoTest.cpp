@@ -69,6 +69,22 @@ std::vector<LoadEntry> entriesOf(const DemoDataset& data, int player) {
     return entries;
 }
 
+// As LoadService (P20): days with a session with saved attendance or a finished match.
+std::vector<Date> activityDaysOf(const DemoDataset& data) {
+    std::vector<Date> activity;
+    for (const DemoSession& session : data.sessions) {
+        if (!session.attendance.empty()) {
+            activity.push_back(session.draft.date);
+        }
+    }
+    for (const DemoMatch& match : data.matches) {
+        if (match.status == MatchStatus::Finished) {
+            activity.push_back(match.draft.date);
+        }
+    }
+    return activity;
+}
+
 struct DemoWeek {
     DemoStory story;
     // [weekday][active player]
@@ -81,9 +97,11 @@ DemoWeek evaluateWeek() {
         const Date today = addDays(kFirstToday, weekday);
         const DemoDataset data = generate(kDemoSeed, addDays(today, -kDemoDays));
         week.story = data.story;
+        const std::vector<Date> activity = activityDaysOf(data);
         for (int player = 0; player < kActivePlayers; ++player) {
             week.assessments[static_cast<std::size_t>(weekday)].push_back(
-                evaluateLoad(entriesOf(data, player), today, LoadThresholds{}).assessment);
+                evaluateLoad(entriesOf(data, player), today, LoadThresholds{}, activity)
+                    .assessment);
         }
     }
     return week;

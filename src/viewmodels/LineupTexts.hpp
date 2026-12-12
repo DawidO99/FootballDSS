@@ -21,7 +21,8 @@ class LineupTexts {
 
 public:
     // Independent of the language, for the views and the tests: startingEleven, goalkeeper,
-    // unavailable, duplicate, highLoad, outOfPosition, missedSessions, yellowCards.
+    // unavailable, duplicate, shortHanded, highLoad, outOfPosition, missedSessions, yellowCards,
+    // suspensionDue, positionNotGiven.
     [[nodiscard]] static QString ruleKey(core::LineupRule rule);
     // error or warning.
     [[nodiscard]] static QString severityKey(core::LineupSeverity severity);

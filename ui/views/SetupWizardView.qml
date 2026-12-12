@@ -14,36 +14,6 @@ FocusScope {
     readonly property bool onLastStep: wizard.currentStep === wizard.stepCount - 1
 
     readonly property var stepTitles: [qsTr("Welcome"), qsTr("Club and team"), qsTr("Coach account"), qsTr("Summary")]
-    readonly property var categoryOptions: [
-        {
-            "value": "senior",
-            "text": qsTr("Seniors")
-        },
-        {
-            "value": "u19",
-            "text": qsTr("U19")
-        },
-        {
-            "value": "u17",
-            "text": qsTr("U17")
-        },
-        {
-            "value": "u15",
-            "text": qsTr("U15")
-        },
-        {
-            "value": "u13",
-            "text": qsTr("U13")
-        },
-        {
-            "value": "u11",
-            "text": qsTr("U11")
-        },
-        {
-            "value": "other",
-            "text": qsTr("Other")
-        }
-    ]
 
     function advance() {
         if (root.onLastStep)
@@ -85,7 +55,7 @@ FocusScope {
     }
 
     function categoryName(value) {
-        const option = root.categoryOptions.find(candidate => candidate.value === value);
+        const option = wizard.categoryOptions.find(candidate => candidate.value === value);
         return option ? option.text : "";
     }
 
@@ -222,7 +192,7 @@ FocusScope {
                             enabled: !wizard.loadDemoData
                             textRole: "text"
                             valueRole: "value"
-                            model: root.categoryOptions
+                            model: wizard.categoryOptions
                             value: wizard.category
                             Accessible.name: categoryFormField.label
                             onValueActivated: value => wizard.category = value

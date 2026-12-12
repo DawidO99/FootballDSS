@@ -22,6 +22,12 @@ inline constexpr int kMinYellowCardThreshold = 2;
 inline constexpr int kMaxYellowCardThreshold = 15;
 // Sessions with saved attendance that the missed-sessions rule looks at.
 inline constexpr int kRecentSessions = 3;
+// PZPN Disciplinary Regulations art. 58 §1, generalised to the threshold T (P20): the first and the
+// second crossing of a multiple of T suspend for the next match, every further one for the next
+// two.
+inline constexpr int kShortSuspensionCrossings = 2;
+inline constexpr int kShortSuspensionMatches = 1;
+inline constexpr int kLongSuspensionMatches = 2;
 
 // Info: an explanation, not a problem; it changes neither the counts of errors and warnings nor
 // whether the lineup may be saved (P19 decision 6).
@@ -34,10 +40,12 @@ enum class LineupRule {
     Unavailable,
     Duplicate,
     // Warnings
+    ShortHanded,
     HighLoad,
     OutOfPosition,
     MissedSessions,
     YellowCards,
+    SuspensionDue,
     // Info
     PositionNotGiven
 };
@@ -48,8 +56,10 @@ struct LineupIssue {
     std::optional<PlayerId> player; // empty for StartingEleven and Goalkeeper
     std::optional<int> slot;        // index into Lineup::pitchSlots
     std::optional<int> benchIndex;
-    // StartingEleven: players in the XI; YellowCards: cards so far; MissedSessions: sessions.
+    // StartingEleven, ShortHanded: players in the XI; YellowCards: cards so far; MissedSessions:
+    // sessions; SuspensionDue: the card that brought the suspension.
     int count = 0;
+    int matches = 0;                               // SuspensionDue: matches of the suspension
     PlayerStatus status = PlayerStatus::Available; // Unavailable
     std::optional<Position> slotPosition;          // OutOfPosition, PositionNotGiven
 
@@ -67,6 +77,10 @@ struct LineupPlayerFacts {
     bool missedRecentSessions = false;
     // In this competition and season, without matches with a red card (P12 decision 3).
     int yellowCards = 0;
+    // P20: one entry per finished match of this competition and season before this match, by
+    // date: the yellow cards counted as for yellowCards (0 when none or sent off). Every player has
+    // the same number of entries, so the matches between a card and this match are known.
+    std::vector<int> yellowCardsByMatch;
 
     friend bool operator==(const LineupPlayerFacts&, const LineupPlayerFacts&) = default;
 };
@@ -112,5 +126,20 @@ private:
 };
 
 [[nodiscard]] bool hasErrors(std::span<const LineupIssue> issues) noexcept;
+
+struct DueSuspension {
+    int card = 0;    // the card that crossed a multiple of the threshold (4, 8, 12, …)
+    int matches = 0; // kShortSuspensionMatches or kLongSuspensionMatches
+
+    friend bool operator==(const DueSuspension&, const DueSuspension&) = default;
+};
+
+// The suspension this match falls in (P20): the k-th crossing of a multiple of `threshold` suspends
+// for the next kShortSuspensionMatches matches while k <= kShortSuspensionCrossings, otherwise for
+// the next kLongSuspensionMatches; this match is in it while fewer matches than that lie after the
+// match of the crossing. `yellowCardsByMatch` as LineupPlayerFacts. A threshold below
+// kMinYellowCardThreshold (0: no suspensions): nullopt.
+[[nodiscard]] std::optional<DueSuspension> dueSuspension(std::span<const int> yellowCardsByMatch,
+                                                         int threshold);
 
 } // namespace fdss::core

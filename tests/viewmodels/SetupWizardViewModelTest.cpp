@@ -1,6 +1,7 @@
 #include "viewmodels/SetupWizardViewModel.hpp"
 
 #include "ViewModelFixture.hpp"
+#include "core/algorithms/MatchMinutes.hpp"
 #include "core/demo/DemoGenerator.hpp"
 #include "data/db/DatabaseManager.hpp"
 #include "data/repositories/OpponentRepository.hpp"
@@ -80,6 +81,31 @@ TEST(SetupWizardDefaultSeasonTest, ANewSeasonStartsOnJulyFirst) {
 TEST(SetupWizardDefaultSeasonTest, TheShortYearKeepsItsLeadingZero) {
     EXPECT_EQ(SetupWizardViewModel::defaultSeason(date(2008, 9, 1)), QStringLiteral("2008/09"));
     EXPECT_EQ(SetupWizardViewModel::defaultSeason(date(2099, 9, 1)), QStringLiteral("2099/00"));
+}
+
+// P20: 11-a-side football without return substitutions: the youth formats are not offered.
+TEST_F(SetupWizardViewModelTest, OffersSeniorU19U17AndOther) {
+    SetupWizardViewModel wizard;
+    QStringList values;
+    for (const QVariant& option : wizard.categoryOptions()) {
+        const QVariantMap map = option.toMap();
+        values.append(map.value(QStringLiteral("value")).toString());
+        EXPECT_FALSE(map.value(QStringLiteral("text")).toString().isEmpty());
+    }
+    EXPECT_EQ(values, (QStringList{"senior", "u19", "u17", "other"}));
+    EXPECT_TRUE(values.contains(wizard.category()));
+}
+
+// A team stored with a category that is no longer offered keeps it (and its match format).
+TEST_F(SetupWizardViewModelTest, AStoredU13TeamKeepsItsCategory) {
+    completeSetup();
+    ASSERT_TRUE(registry().setup().clubContext().has_value());
+    QSqlQuery query(m_db->database());
+    ASSERT_TRUE(query.exec(QStringLiteral("UPDATE team SET category = 'u13'")));
+    const auto context = registry().setup().clubContext();
+    ASSERT_TRUE(context.has_value());
+    EXPECT_EQ(context->team.category, TeamCategory::U13);
+    EXPECT_EQ(defaultMatchFormat(context->team.category), (MatchFormat{2, 30}));
 }
 
 TEST_F(SetupWizardViewModelTest, TheWelcomeStepNeedsNothing) {

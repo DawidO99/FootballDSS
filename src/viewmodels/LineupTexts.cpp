@@ -19,6 +19,8 @@ QString LineupTexts::ruleKey(core::LineupRule rule) {
         return QStringLiteral("unavailable");
     case core::LineupRule::Duplicate:
         return QStringLiteral("duplicate");
+    case core::LineupRule::ShortHanded:
+        return QStringLiteral("shortHanded");
     case core::LineupRule::HighLoad:
         return QStringLiteral("highLoad");
     case core::LineupRule::OutOfPosition:
@@ -27,6 +29,8 @@ QString LineupTexts::ruleKey(core::LineupRule rule) {
         return QStringLiteral("missedSessions");
     case core::LineupRule::YellowCards:
         return QStringLiteral("yellowCards");
+    case core::LineupRule::SuspensionDue:
+        return QStringLiteral("suspensionDue");
     case core::LineupRule::PositionNotGiven:
         return QStringLiteral("positionNotGiven");
     }
@@ -60,7 +64,11 @@ QString LineupTexts::severityName(core::LineupSeverity severity) {
 QString LineupTexts::issueText(const core::LineupIssue& issue, const QString& playerName) {
     switch (issue.rule) {
     case core::LineupRule::StartingEleven:
-        return tr("Players in the starting XI: %1 of 11.").arg(issue.count);
+        return tr("Players in the starting XI: %1 of 11. At least 7 are needed to start.")
+            .arg(issue.count);
+    case core::LineupRule::ShortHanded:
+        return tr("Players in the starting XI: %1 of 11. The team starts short-handed.")
+            .arg(issue.count);
     case core::LineupRule::Goalkeeper:
         return tr("No goalkeeper: put a player in the GK slot.");
     case core::LineupRule::Unavailable:
@@ -83,6 +91,11 @@ QString LineupTexts::issueText(const core::LineupIssue& issue, const QString& pl
         return tr("%1 has yellow cards: %2. One more means a suspension.")
             .arg(playerName)
             .arg(issue.count);
+    case core::LineupRule::SuspensionDue:
+        return tr("%1 must sit out this match for yellow card %2. Matches of the suspension: %3.")
+            .arg(playerName)
+            .arg(issue.count)
+            .arg(issue.matches);
     case core::LineupRule::PositionNotGiven:
         return tr("%1 has no position given, so the position is not checked.").arg(playerName);
     }

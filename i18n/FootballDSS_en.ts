@@ -4063,10 +4063,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Pre-match warns when a player is one yellow card away from a suspension in the competition of the match.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Modules</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4132,6 +4128,14 @@
     </message>
     <message>
         <source>High ratio</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Suspensions for yellow cards</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pre-match warns one yellow card before a suspension and when a player must sit one out, in the competition of the match.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4364,34 +4368,6 @@
     </message>
     <message>
         <source>Summary</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Seniors</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>U19</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>U17</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>U15</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>U13</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>U11</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Other</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6532,7 +6508,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Players in the starting XI: %1 of 11.</source>
+        <source>Players in the starting XI: %1 of 11. At least 7 are needed to start.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Players in the starting XI: %1 of 11. The team starts short-handed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6561,6 +6541,10 @@
     </message>
     <message>
         <source>%1 has yellow cards: %2. One more means a suspension.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 must sit out this match for yellow card %2. Matches of the suspension: %3.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7647,6 +7631,22 @@
     <name>fdss::viewmodels::SetupWizardViewModel</name>
     <message>
         <source>Demo data could not be loaded. The club starts empty.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Seniors</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>U19</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>U17</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Other</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
